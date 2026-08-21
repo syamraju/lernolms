@@ -38,6 +38,7 @@
 				</span>
 				<FileUploader
 					:fileTypes="['video/*']"
+					:validateFile="validateVideo"
 					:uploadArgs="{
 						private: true,
 						doctype: 'Course Lesson',
@@ -234,6 +235,7 @@ import {
 	FileUploader,
 	FormControl,
 	call,
+	createResource,
 	toast,
 } from 'frappe-ui'
 import RichTextEditor from '@/components/RichTextEditor.vue'
@@ -371,8 +373,45 @@ async function onVideoUploaded(file: {
 	}
 }
 
-function onVideoFailed() {
-	toast.error(__('The video could not be uploaded.'))
+// The server rejects an oversized upload in `before_request`, before any of our
+// code runs: werkzeug sees Content-Length over `max_content_length` and answers
+// 413 with an empty body. There is nothing in that response to report, which is
+// why this used to say only "The video could not be uploaded" -- true, and no
+// help at all to someone holding a 200MB lecture recording.
+//
+// So ask the server what it will accept and check the file first. The limit is
+// Frappe's `max_file_size` (System Settings, else site config, else 25MB), read
+// from the same whitelisted endpoint `before_request` uses, so this can never
+// drift from what is actually enforced.
+const maxUploadBytes = createResource({
+	url: 'frappe.core.api.file.get_max_file_size',
+	cache: 'max-file-size',
+	auto: true,
+})
+
+function formatMb(bytes: number): string {
+	const mb = bytes / (1024 * 1024)
+	return mb >= 10 ? `${Math.round(mb)}MB` : `${mb.toFixed(1)}MB`
+}
+
+// Returning a string rejects the file; FileUploader shows it and never starts
+// the request. Returning null lets it through.
+function validateVideo(file: File): string | null {
+	const limit = Number(maxUploadBytes.data) || 0
+	if (limit && file.size > limit) {
+		return __('This video is {0}, over the {1} upload limit.').format(
+			formatMb(file.size),
+			formatMb(limit)
+		)
+	}
+	return null
+}
+
+function onVideoFailed(uploadError: unknown) {
+	// The uploader hands us the reason; passing it on beats inventing a generic
+	// one. A 413 that slipped past validateVideo still has an empty body, so it
+	// keeps the fallback.
+	toast.error(errorMessage(uploadError, __('The video could not be uploaded.')))
 }
 
 async function onDeleteResource(row: LessonResourceRow) {
