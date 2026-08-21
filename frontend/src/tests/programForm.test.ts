@@ -336,6 +336,10 @@ describe('ProgramForm as a route', () => {
 		// loading flag and its footer count; a bare reload from here would skip
 		// both. The listener reaching the form at all is the outlet forwarding it.
 		expect(savedSpy).toHaveBeenCalledTimes(1)
+		// The published state rides along: the list page lands on the Published
+		// tab, so without it the program the user just created is filtered out of
+		// the list they are returned to.
+		expect(savedSpy).toHaveBeenCalledWith({ published: false })
 	})
 
 	it('mobile: the back control pops the router back to the list', async () => {

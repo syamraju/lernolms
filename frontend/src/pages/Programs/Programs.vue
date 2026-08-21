@@ -78,7 +78,7 @@
 
 	<router-view
 		:key="String($route.params.programName || '')"
-		@saved="updatePrograms"
+		@saved="onProgramSaved"
 	/>
 </template>
 <script setup>
@@ -262,6 +262,20 @@ const programTabs = computed(() => [
 watch(currentTab, () => {
 	updatePrograms()
 })
+
+// A program is unpublished unless the form's Published box was ticked, and this
+// page opens on the Published tab — so a program saved from the form landed in
+// the tab the user is not looking at, and creating one looked like it had failed.
+// Follow the saved program to the tab that can actually show it; switching tabs
+// refetches through the watcher above, so only the same-tab case refetches here.
+const onProgramSaved = (saved) => {
+	const tab = saved?.published ? 'published' : 'unpublished'
+	if (saved && currentTab.value !== tab) {
+		currentTab.value = tab
+		return
+	}
+	updatePrograms()
+}
 
 const canCreateProgram = () => {
 	if (readOnlyMode) return false

@@ -309,7 +309,11 @@ const props = withDefaults(
 // `reloading` flag and the footer count as well (Programs.vue:175-187). A bare
 // resource reload from here would skip both and bring back the flash of empty
 // state, so signal the parent instead of reaching into its resource.
-const emit = defineEmits<{ saved: [] }>()
+// The payload carries the saved program's published state: the list lands on
+// its Published tab, so a program saved unpublished would be filtered out of the
+// very list the user is returned to. Delete emits it bare — there is no program
+// left to follow.
+const emit = defineEmits<{ saved: [program?: { published: boolean }] }>()
 
 const { close, saveAndReplace } = useFormRoute({ name: 'Programs' })
 
@@ -459,7 +463,7 @@ const saveProgram = () => {
 // Saving navigates onward by REPLACING, so the entry this form was opened on is
 // consumed and Back reaches the list rather than a stale form.
 const afterSave = () => {
-	emit('saved')
+	emit('saved', { published: Boolean(program.value.published) })
 	saveAndReplace({ name: 'Programs' })
 }
 

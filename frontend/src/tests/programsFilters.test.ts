@@ -153,6 +153,14 @@ const PUBLISHED_PROGRAMS = [{ name: 'program-a' }, { name: 'program-b' }]
 // state, and the form has its own tests.
 const blank = defineComponent({ render: () => h('div') })
 
+// Stands in for the form the page hosts as a child route, so the `saved` event
+// it emits on a successful save can be replayed here.
+const FormOutlet = defineComponent({
+	name: 'FormOutlet',
+	emits: ['saved'],
+	render: () => h('div'),
+})
+
 function makeRouter(): Router {
 	return createRouter({
 		history: createMemoryHistory(),
@@ -178,7 +186,7 @@ async function mountPrograms(router: Router = makeRouter()) {
 			plugins: [router],
 			provide: { $user: { data: { ...MODERATOR } } },
 			mocks: { __: (s: string) => s },
-			stubs: { RouterView: true },
+			stubs: { RouterView: FormOutlet },
 		},
 	})
 	await nextTick()
@@ -290,6 +298,52 @@ describe('Programs list', () => {
 
 		expect(router.currentRoute.value.name).toBe('ProgramForm')
 		expect(router.currentRoute.value.params.programName).toBe('program-a')
+	})
+
+	it('follows a newly created program to the tab that can show it', async () => {
+		const wrapper = await mountPrograms()
+		expect(requests.current).toHaveLength(1)
+		expect(requests.current[0].filters).toMatchObject({ published: 1 })
+
+		// A program is unpublished unless the form's Published box was ticked, and
+		// this page lands on Published — so the program the user just created is
+		// filtered out of the list they are handed back.
+		wrapper.findComponent(FormOutlet).vm.$emit('saved', { published: false })
+		await nextTick()
+
+		expect(
+			wrapper.find('[data-testid="tab-unpublished"]').attributes('data-state')
+		).toBe('checked')
+		expect(requests.current).toHaveLength(2)
+		expect(requests.current[1].filters).toMatchObject({ published: 0 })
+	})
+
+	it('refetches in place when the saved program belongs to the open tab', async () => {
+		const wrapper = await mountPrograms()
+
+		wrapper.findComponent(FormOutlet).vm.$emit('saved', { published: true })
+		await nextTick()
+
+		expect(
+			wrapper.find('[data-testid="tab-published"]').attributes('data-state')
+		).toBe('checked')
+		// One refetch, not the two a tab switch plus a refetch would cost.
+		expect(requests.current).toHaveLength(2)
+		expect(requests.current[1].filters).toMatchObject({ published: 1 })
+	})
+
+	it('stays on the open tab when a delete reports no program', async () => {
+		const wrapper = await mountPrograms()
+
+		// deleteProgram emits `saved` bare: there is no program left to follow.
+		wrapper.findComponent(FormOutlet).vm.$emit('saved')
+		await nextTick()
+
+		expect(
+			wrapper.find('[data-testid="tab-published"]').attributes('data-state')
+		).toBe('checked')
+		expect(requests.current).toHaveLength(2)
+		expect(requests.current[1].filters).toMatchObject({ published: 1 })
 	})
 
 	it('cancels the in-flight count before asking for a new one', async () => {
