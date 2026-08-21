@@ -24,6 +24,27 @@ export default defineConfig(async ({ mode }) => {
 			vue(),
 			VitePWA({
 				registerType: 'autoUpdate',
+				// Nothing registers the worker, so nothing runs it. It is still
+				// built — correctly, and with a real precache — but it is inert
+				// until the scope below is sorted out.
+				//
+				// A service worker only intercepts requests from pages inside its
+				// scope, and this one is served from /assets/lms/frontend/, so its
+				// scope is that directory. The app is at /lms and the manifest says
+				// `"scope": "/lms"` (lms/lms/api.py, get_pwa_manifest), so the
+				// worker controlled zero app pages and cached nothing anybody read
+				// — while still being one more layer that can serve a stale file.
+				//
+				// Widening the scope is not a flag: the script has to carry a
+				// `Service-Worker-Allowed` header, which means serving it through
+				// Frappe rather than as a static asset (the `/{lms}/<path:app_path>`
+				// route rule in hooks.py already swallows /lms/sw.js into the SPA),
+				// and that in turn needs `inlineWorkboxRuntime` because
+				// `importScripts('./workbox-*.js')` cannot resolve from an API path.
+				// Three coupled changes, none of them verifiable without installing
+				// the PWA in a real browser. Worth doing deliberately, not in
+				// passing.
+				injectRegister: false,
 				devOptions: {
 					enabled: false,
 				},
