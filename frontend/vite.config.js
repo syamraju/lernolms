@@ -30,8 +30,14 @@ export default defineConfig(async ({ mode }) => {
 				workbox: {
 					cleanupOutdatedCaches: true,
 					maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-					globDirectory: '/assets/lms/frontend',
-					globPatterns: ['**/*.{js,ts,css,html,svg}'],
+					// No globDirectory: vite-plugin-pwa defaults it to the build
+					// outDir, which is the only path that exists on disk. It used to
+					// be set to '/assets/lms/frontend' — the URL the assets are
+					// served under, not where they are written — so workbox globbed
+					// an absolute filesystem path that is not there, matched nothing,
+					// and emitted a service worker precaching zero files while the
+					// build printed only a warning.
+					globPatterns: ['**/*.{js,css,html,svg}'],
 					runtimeCaching: [
 						{
 							urlPattern: ({ request }) =>
