@@ -109,7 +109,21 @@ vi.mock('frappe-ui', () => ({
 	FormControl: {
 		props: ['modelValue', 'label', 'type', 'required'],
 		emits: ['update:modelValue'],
-		template: `<label>{{ label }}<input :type="type" :value="modelValue" @input="$emit('update:modelValue', $event.target.value)" /></label>`,
+		// A checkbox is bound through `checked` and reports a boolean, not a
+		// string through `value` — modelling it as a text input made every
+		// checkbox in the form render unticked whatever it was bound to, so a
+		// wrong default could not be seen here.
+		template: `<label>{{ label }}<input
+			v-if="type === 'checkbox'"
+			type="checkbox"
+			:checked="Boolean(modelValue)"
+			@change="$emit('update:modelValue', $event.target.checked)"
+		/><input
+			v-else
+			:type="type"
+			:value="modelValue"
+			@input="$emit('update:modelValue', $event.target.value)"
+		/></label>`,
 	},
 	ListView: passthrough,
 	ListHeader: passthrough,
@@ -292,6 +306,37 @@ describe('ProgramForm as a route', () => {
 		expect(setValueSubmit).not.toHaveBeenCalled()
 	})
 
+	it('creates a program published, so it is live where the user is left', async () => {
+		const { wrapper } = await deepLink('new')
+
+		// The Published box is ticked when the form opens: a program created
+		// through this form is meant to be live, not a draft the creator then has
+		// to hunt down in the Unpublished tab and publish as a second step.
+		const published = wrapper
+			.findAll('label')
+			.find((label) => label.text() === 'Published')
+		expect(published).toBeDefined()
+		expect(
+			(published!.find('input').element as HTMLInputElement).checked
+		).toBe(true)
+
+		await wrapper.find('[data-testid="program-save"]').trigger('click')
+		expect(insertSubmit).toHaveBeenCalledTimes(1)
+		expect(insertSubmit.mock.calls[0][0].published).toBe(true)
+	})
+
+	it('still lets the creator hold a program back as a draft', async () => {
+		const { wrapper } = await deepLink('new')
+
+		const published = wrapper
+			.findAll('label')
+			.find((label) => label.text() === 'Published')
+		await published!.find('input').setValue(false)
+
+		await wrapper.find('[data-testid="program-save"]').trigger('click')
+		expect(insertSubmit.mock.calls[0][0].published).toBe(false)
+	})
+
 	it('replaces rather than pushes on save, so Back reaches the list', async () => {
 		const router = makeRouter()
 		await router.push({ name: 'Programs' })
@@ -337,9 +382,9 @@ describe('ProgramForm as a route', () => {
 		// both. The listener reaching the form at all is the outlet forwarding it.
 		expect(savedSpy).toHaveBeenCalledTimes(1)
 		// The published state rides along: the list page lands on the Published
-		// tab, so without it the program the user just created is filtered out of
-		// the list they are returned to.
-		expect(savedSpy).toHaveBeenCalledWith({ published: false })
+		// tab, so without it a program saved unpublished would be filtered out of
+		// the list the user is returned to.
+		expect(savedSpy).toHaveBeenCalledWith({ published: true })
 	})
 
 	it('mobile: the back control pops the router back to the list', async () => {
