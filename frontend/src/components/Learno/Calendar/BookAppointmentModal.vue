@@ -14,10 +14,13 @@
 	that is already gone.
 -->
 <template>
+	<!-- `hide-footer` on step 1: it has neither a Back nor a Book button, so the
+	     footer renders as an empty bordered strip under the course list. -->
 	<LearnoDialog
 		:open="open"
 		:title="title"
 		:width="620"
+		:hide-footer="stepIndex === 0"
 		@update:open="$emit('update:open', $event)"
 	>
 		<!-- Step rail -->

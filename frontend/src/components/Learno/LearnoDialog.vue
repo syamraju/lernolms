@@ -14,7 +14,7 @@
 	<Teleport to="body">
 		<div
 			v-if="open"
-			class="learno fixed inset-0 z-[60] flex items-center justify-center p-4"
+			class="learno learno-overlay fixed inset-0 z-[60] flex items-center justify-center p-4"
 			role="dialog"
 			aria-modal="true"
 			:aria-label="title"
