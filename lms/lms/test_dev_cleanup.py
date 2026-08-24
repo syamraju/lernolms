@@ -88,6 +88,18 @@ class TestLeavingLiveTestRunsAlone(FrappeTestCase):
 
 
 class TestPurging(FrappeTestCase):
+	def setUp(self):
+		super().setUp()
+		# Every case here calls purge(), which refuses to run without developer_mode.
+		# The dev site this was written on has it set, so the guard never fired
+		# locally; CI does not, and all four errored on the guard rather than on
+		# anything about purging. Turn it on explicitly for the duration so these
+		# assert about the code and not about how the runner happens to be
+		# configured. TestTheProductionGuard below covers the refusal itself.
+		developer_mode = patch.dict(frappe.conf, {"developer_mode": 1})
+		developer_mode.start()
+		self.addCleanup(developer_mode.stop)
+
 	def test_a_dry_run_deletes_nothing(self):
 		user = _user("cleanup-dry-run@example.com")
 
