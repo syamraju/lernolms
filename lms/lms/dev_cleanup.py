@@ -94,11 +94,7 @@ def _assert_developer_mode():
 
 def protected_users() -> set[str]:
 	"""Accounts this command must never touch, whatever domain they sit at."""
-	return (
-		set(RESERVED_USERS)
-		| set(DEMO_USERS)
-		| {spec["email"] for spec in DEV_USERS}
-	)
+	return set(RESERVED_USERS) | set(DEMO_USERS) | {spec["email"] for spec in DEV_USERS}
 
 
 def find_test_users(min_age_minutes: int = DEFAULT_MIN_AGE_MINUTES) -> tuple[list[str], list[str]]:
@@ -122,9 +118,7 @@ def find_test_users(min_age_minutes: int = DEFAULT_MIN_AGE_MINUTES) -> tuple[lis
 
 	cutoff = add_to_date(now_datetime(), minutes=-min_age_minutes)
 	recent = set(frappe.get_all("User", filters={"creation": [">", cutoff]}, pluck="name"))
-	return sorted(u for u in candidates if u not in recent), sorted(
-		u for u in candidates if u in recent
-	)
+	return sorted(u for u in candidates if u not in recent), sorted(u for u in candidates if u in recent)
 
 
 def find_orphaned_parents(users: list[str]) -> list[tuple[str, str]]:
@@ -139,15 +133,11 @@ def find_orphaned_parents(users: list[str]) -> list[tuple[str, str]]:
 	for doctype, fieldname in STAFF_TABLES:
 		if not frappe.db.table_exists(doctype):
 			continue
-		rows = frappe.get_all(
-			doctype, filters={fieldname: ["in", users]}, fields=["parent", "parenttype"]
-		)
+		rows = frappe.get_all(doctype, filters={fieldname: ["in", users]}, fields=["parent", "parenttype"])
 		for parenttype, parent in {(r.parenttype, r.parent) for r in rows}:
 			if not parenttype or not frappe.db.exists(parenttype, parent):
 				continue
-			remaining = frappe.db.count(
-				doctype, {"parent": parent, fieldname: ["not in", users]}
-			)
+			remaining = frappe.db.count(doctype, {"parent": parent, fieldname: ["not in", users]})
 			if not remaining:
 				found.add((parenttype, parent))
 	return sorted(found)
@@ -190,9 +180,7 @@ def _delete(doctype: str, name: str, log: dict) -> None:
 	for force in (False, True):
 		frappe.db.savepoint(save_point)
 		try:
-			frappe.delete_doc(
-				doctype, name, ignore_permissions=True, force=force, delete_permanently=True
-			)
+			frappe.delete_doc(doctype, name, ignore_permissions=True, force=force, delete_permanently=True)
 			log[doctype] = log.get(doctype, 0) + 1
 			return
 		except Exception as e:

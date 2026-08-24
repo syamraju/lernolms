@@ -137,8 +137,7 @@ WALKTHROUGH = (
 	(
 		"nadia@learno.test",
 		"Course Creator (second)",
-		"Owns the paid course. Shows that an author sees their own catalogue, not "
-		"everybody else's.",
+		"Owns the paid course. Shows that an author sees their own catalogue, not " "everybody else's.",
 	),
 	(
 		"evaluator@learno.test",

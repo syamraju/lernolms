@@ -146,8 +146,7 @@ def _pdf(title: str, lines: list) -> bytes:
 		b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
 		(
 			b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] "
-			b"/Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>"
-			% (PAGE_WIDTH, PAGE_HEIGHT)
+			b"/Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>" % (PAGE_WIDTH, PAGE_HEIGHT)
 		),
 		b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
 		b"<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>",

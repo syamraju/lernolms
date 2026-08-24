@@ -44,9 +44,7 @@ def _topic(doctype: str, docname: str, title: str, opener: str, replies: list):
 	else:
 		with as_user(opener):
 			topic = frappe.new_doc("Discussion Topic")
-			topic.update(
-				{"reference_doctype": doctype, "reference_docname": docname, "title": title}
-			)
+			topic.update({"reference_doctype": doctype, "reference_docname": docname, "title": title})
 			topic.insert(ignore_permissions=True)
 
 	for author, text in replies:

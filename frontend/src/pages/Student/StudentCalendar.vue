@@ -302,12 +302,12 @@ function cancel(event: any) {
 		message: isAppointment
 			? __(
 					'This releases your slot with {0} and tells them it is free again. This cannot be undone.'
-				).format(event.title || __('your instructor'))
+			  ).format(event.title || __('your instructor'))
 			: event.participants?.length && event.repeat_enabled
-				? __(
-						'"{0}" repeats, and there is no way to skip a single occurrence -- deleting removes the whole series for everyone invited. This cannot be undone.'
-					).format(event.title)
-				: __('Delete "{0}"? This cannot be undone.').format(event.title),
+			? __(
+					'"{0}" repeats, and there is no way to skip a single occurrence -- deleting removes the whole series for everyone invited. This cannot be undone.'
+			  ).format(event.title)
+			: __('Delete "{0}"? This cannot be undone.').format(event.title),
 		actions: [
 			{
 				label: isAppointment ? __('Cancel appointment') : __('Delete'),

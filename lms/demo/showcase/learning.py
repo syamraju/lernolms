@@ -104,9 +104,7 @@ def _ordered_lessons(course: str) -> list:
 			order_by="idx",
 		):
 			lessons.append(
-				frappe.db.get_value(
-					"Course Lesson", row.lesson, ["name", "chapter", "title"], as_dict=True
-				)
+				frappe.db.get_value("Course Lesson", row.lesson, ["name", "chapter", "title"], as_dict=True)
 			)
 	return [lesson for lesson in lessons if lesson]
 
@@ -452,4 +450,3 @@ def _reviews():
 			doc = frappe.new_doc("LMS Course Review")
 			doc.update({"course": course, "rating": rating / 5, "review": text})
 			doc.insert(ignore_permissions=True)
-

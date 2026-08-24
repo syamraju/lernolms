@@ -117,9 +117,7 @@ class TestPurging(FrappeTestCase):
 		self.assertIn(("LMS Batch", batch), find_orphaned_parents([user]))
 		summary = purge(dry_run=False, users=[user])
 
-		self.assertFalse(
-			frappe.db.exists("LMS Batch", batch), summary["deleted"].get("failed", [])
-		)
+		self.assertFalse(frappe.db.exists("LMS Batch", batch), summary["deleted"].get("failed", []))
 
 	def test_a_batch_that_keeps_an_instructor_stays(self):
 		"""The other half: a shared batch is not collateral."""

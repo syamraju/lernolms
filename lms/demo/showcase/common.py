@@ -25,6 +25,7 @@ from frappe.utils import add_days, get_datetime, getdate, nowdate
 #: a written-down constant rather than a generated secret.
 DEMO_PASSWORD = "learno-dev"
 
+
 def assert_dev_site():
 	"""Refuse to seed known-password accounts onto anything but a dev site.
 

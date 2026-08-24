@@ -160,8 +160,7 @@ def _chapter(course, index: int, spec: dict) -> str:
 	)
 
 	lesson_names = [
-		_lesson(course, chapter, position, lesson)
-		for position, lesson in enumerate(spec["lessons"], start=1)
+		_lesson(course, chapter, position, lesson) for position, lesson in enumerate(spec["lessons"], start=1)
 	]
 	chapter.reload()
 	chapter.set("lessons", [{"lesson": lesson} for lesson in lesson_names])
@@ -768,8 +767,8 @@ def _exercise():
 			"is_published": 1,
 			"problem_statement": (
 				"<p>Write <code>flow_regime(velocity, diameter, kinematic_viscosity)</code> "
-				"which returns <code>\"laminar\"</code> below Re 2300, <code>\"turbulent\"</code> "
-				"above Re 4000, and <code>\"transitional\"</code> in between.</p>"
+				'which returns <code>"laminar"</code> below Re 2300, <code>"turbulent"</code> '
+				'above Re 4000, and <code>"transitional"</code> in between.</p>'
 				"<p>Re = velocity × diameter / kinematic viscosity.</p>"
 			),
 			"starter_code": (

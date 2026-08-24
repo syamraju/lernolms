@@ -66,8 +66,7 @@ def _availability():
 					},
 					{
 						"schedule": [
-							{"day": day, "start_time": "09:00:00", "end_time": "17:00:00"}
-							for day in WEEKDAYS
+							{"day": day, "start_time": "09:00:00", "end_time": "17:00:00"} for day in WEEKDAYS
 						]
 					},
 				)
@@ -302,4 +301,3 @@ def _event(organiser: str, values: dict, participants: list):
 
 	with as_user(organiser):
 		return upsert("LMS Student Event", existing, values, {"participants": rows})
-

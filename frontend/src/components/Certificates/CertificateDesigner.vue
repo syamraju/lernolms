@@ -338,7 +338,9 @@ function validateArtwork(file: File) {
  * that never registered.
  */
 function onUploadFailed(uploadError: unknown) {
-	toast.error(errorMessage(uploadError, __('That image could not be uploaded.')))
+	toast.error(
+		errorMessage(uploadError, __('That image could not be uploaded.'))
+	)
 }
 
 /**

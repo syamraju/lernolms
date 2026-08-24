@@ -332,4 +332,3 @@ def _feedback(batch):
 				"value": value / 5,
 			},
 		)
-

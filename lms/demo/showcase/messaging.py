@@ -199,8 +199,7 @@ def _post_staff_room(batch) -> int:
 			(MODERATOR, "<p>Noted. I will check in with him after Thursday's session.</p>"),
 			(
 				INSTRUCTOR_2,
-				"<p>Two written safety reviews still unmarked. Eva has them in her queue for "
-				"Friday.</p>",
+				"<p>Two written safety reviews still unmarked. Eva has them in her queue for " "Friday.</p>",
 			),
 		],
 	)
@@ -235,8 +234,7 @@ def _direct_messages() -> int:
 				(STUDENT, "Will do. It is messy — there are two peaks per cycle."),
 				(
 					INSTRUCTOR,
-					"Two peaks is exactly the case an accumulator solves. That will be a good half "
-					"hour.",
+					"Two peaks is exactly the case an accumulator solves. That will be a good half " "hour.",
 				),
 			],
 		),
