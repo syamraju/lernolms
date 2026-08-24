@@ -36,6 +36,7 @@ Nothing here commits. The command does that once at the end, which also keeps
 """
 
 import frappe
+from frappe import _
 
 from lms.lms.dev_fixtures import DEV_USERS
 
@@ -86,19 +87,17 @@ STAFF_TABLES = (("Course Instructor", "instructor"), ("Batch Moderator", "modera
 def _assert_developer_mode():
 	if not frappe.conf.get("developer_mode"):
 		frappe.throw(
-			"lms.lms.dev_cleanup refuses to run without developer_mode. "
-			"It deletes user accounts in bulk and is only ever meant for a dev site. "
-			"Enable it with: bench --site <site> set-config developer_mode 1"
+			_(
+				"lms.lms.dev_cleanup refuses to run without developer_mode. "
+				"It deletes user accounts in bulk and is only ever meant for a dev site. "
+				"Enable it with: bench --site <site> set-config developer_mode 1"
+			)
 		)
 
 
 def protected_users() -> set[str]:
 	"""Accounts this command must never touch, whatever domain they sit at."""
-	return (
-		set(RESERVED_USERS)
-		| set(DEMO_USERS)
-		| {spec["email"] for spec in DEV_USERS}
-	)
+	return set(RESERVED_USERS) | set(DEMO_USERS) | {spec["email"] for spec in DEV_USERS}
 
 
 def find_test_users(min_age_minutes: int = DEFAULT_MIN_AGE_MINUTES) -> tuple[list[str], list[str]]:
@@ -122,9 +121,7 @@ def find_test_users(min_age_minutes: int = DEFAULT_MIN_AGE_MINUTES) -> tuple[lis
 
 	cutoff = add_to_date(now_datetime(), minutes=-min_age_minutes)
 	recent = set(frappe.get_all("User", filters={"creation": [">", cutoff]}, pluck="name"))
-	return sorted(u for u in candidates if u not in recent), sorted(
-		u for u in candidates if u in recent
-	)
+	return sorted(u for u in candidates if u not in recent), sorted(u for u in candidates if u in recent)
 
 
 def find_orphaned_parents(users: list[str]) -> list[tuple[str, str]]:
@@ -139,15 +136,11 @@ def find_orphaned_parents(users: list[str]) -> list[tuple[str, str]]:
 	for doctype, fieldname in STAFF_TABLES:
 		if not frappe.db.table_exists(doctype):
 			continue
-		rows = frappe.get_all(
-			doctype, filters={fieldname: ["in", users]}, fields=["parent", "parenttype"]
-		)
+		rows = frappe.get_all(doctype, filters={fieldname: ["in", users]}, fields=["parent", "parenttype"])
 		for parenttype, parent in {(r.parenttype, r.parent) for r in rows}:
 			if not parenttype or not frappe.db.exists(parenttype, parent):
 				continue
-			remaining = frappe.db.count(
-				doctype, {"parent": parent, fieldname: ["not in", users]}
-			)
+			remaining = frappe.db.count(doctype, {"parent": parent, fieldname: ["not in", users]})
 			if not remaining:
 				found.add((parenttype, parent))
 	return sorted(found)
@@ -155,7 +148,12 @@ def find_orphaned_parents(users: list[str]) -> list[tuple[str, str]]:
 
 def _maybe_commit(commit: bool) -> None:
 	if commit:
-		frappe.db.commit()
+		# Deliberate, and not a request handler: this is a bench command that deletes
+		# users in batches, and each batch has to survive the next one failing. A purge
+		# that rolled everything back on the last error would leave the site in exactly
+		# the state it was called to fix. Only the --yes path reaches here; dry_run
+		# never calls it with commit=True.
+		frappe.db.commit()  # nosemgrep
 
 
 def _undo(save_point: str) -> None:
@@ -190,9 +188,12 @@ def _delete(doctype: str, name: str, log: dict) -> None:
 	for force in (False, True):
 		frappe.db.savepoint(save_point)
 		try:
-			frappe.delete_doc(
-				doctype, name, ignore_permissions=True, force=force, delete_permanently=True
-			)
+			# The caller is a bench command gated on developer_mode, running as
+			# Administrator with no session to check against, so DocPerms have nothing
+			# to say here. What decides whether a document may go is protected_users()
+			# and find_orphaned_parents() above, not the permission model.
+			# nosemgrep: lms-unjustified-ignore-permissions - bench command, developer_mode only, runs as Administrator
+			frappe.delete_doc(doctype, name, ignore_permissions=True, force=force, delete_permanently=True)
 			log[doctype] = log.get(doctype, 0) + 1
 			return
 		except Exception as e:
