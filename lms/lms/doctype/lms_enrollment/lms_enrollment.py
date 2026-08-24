@@ -48,6 +48,15 @@ class LMSEnrollment(Document):
 		if self.owner != self.member:
 			self.owner = self.member
 
+	def after_insert(self):
+		refresh_course_enrollment_count(self.course)
+
+	def after_delete(self):
+		# after_delete, not on_trash: on_trash runs while the row is still present,
+		# so the recount would include the enrolment being removed and leave the
+		# counter one too high.
+		refresh_course_enrollment_count(self.course)
+
 	def on_update(self):
 		update_program_progress(self.member)
 
@@ -208,3 +217,27 @@ def _write_enrollment(name: str, values: dict):
 	enrollment.update(changed)
 	enrollment.run_method("on_update")
 	enrollment.run_method("on_change")
+
+
+def refresh_course_enrollment_count(course: str) -> None:
+	"""Keep `LMS Course.enrollments` in step with the rows it counts.
+
+	The field is denormalised and was written only by the hourly
+	`update_course_statistics` scheduled job. Nothing touched it when a learner
+	actually enrolled, so every card showing "N Enrolments" was up to an hour stale
+	-- and wrong the instant after someone joined. On a site where that job had
+	never run it read 0 while two people were enrolled, including the learner
+	looking at the card.
+
+	The hourly job stays as the reconciler (it also maintains `lessons` and
+	`rating`, and repairs any drift from a bulk import). This just stops the number
+	being wrong the rest of the time.
+
+	`member_type` matches the job's own filter so the two cannot disagree, and
+	`db_set`-style update avoids re-running LMS Course validation for a counter.
+	"""
+	if not course:
+		return
+
+	count = frappe.db.count("LMS Enrollment", {"course": course, "member_type": "Student"})
+	frappe.db.set_value("LMS Course", course, "enrollments", count, update_modified=False)

@@ -319,6 +319,7 @@ const {
 	activeTab,
 	isSettingsOpen,
 	programs,
+	loadPrograms,
 	loadSidebarSettings,
 } = useSettings()
 const settingsStore = useSettings()
@@ -336,8 +337,39 @@ const iconProps = {
 	height: 16,
 }
 
+// `showHelpModal` is a module-level ref inside frappe-ui, so it resets to its
+// default on every full page load: dismissing the "Getting started" panel held
+// only while you stayed inside the SPA, and any reload or deep link brought it
+// straight back, expanded. On the quiz editor that panel covers the entire
+// Details column -- title, attempts, duration, marks, passing percentage and all
+// four toggles -- so an author landing there could not edit anything until they
+// closed a panel that would return on their next page load. Remember the
+// dismissal per user instead.
+const ONBOARDING_DISMISSED_KEY = 'learno:onboarding-dismissed'
+
+function restoreOnboardingDismissal() {
+	try {
+		if (localStorage.getItem(ONBOARDING_DISMISSED_KEY) === '1') {
+			showHelpModal.value = false
+		}
+	} catch (e) {
+		// Private browsing or a blocked store: fall back to the old behaviour
+		// rather than breaking the sidebar.
+	}
+}
+
+watch(showHelpModal, (open) => {
+	try {
+		if (open) localStorage.removeItem(ONBOARDING_DISMISSED_KEY)
+		else localStorage.setItem(ONBOARDING_DISMISSED_KEY, '1')
+	} catch (e) {
+		// as above
+	}
+})
+
 onMounted(() => {
 	setUpOnboarding()
+	restoreOnboardingDismissal()
 	addKeyboardShortcut()
 	updateSidebarLinks()
 	loadUnreadCount()
@@ -647,7 +679,7 @@ watch(userResource, async () => {
 	if (userResource.data) {
 		isModerator.value = userResource.data.is_moderator
 		isInstructor.value = userResource.data.is_instructor
-		await programs.reload()
+		await loadPrograms()
 		setUpOnboarding()
 	}
 	updateSidebarLinks()

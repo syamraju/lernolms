@@ -12,6 +12,12 @@ from frappe.desk.doctype.notification_log.notification_log import make_notificat
 from frappe.model.document import Document
 from frappe.utils import add_days, cint, format_datetime, get_time, nowdate
 
+from lms.lms.batch_access import (
+	assert_batch_member,
+	assert_batch_moderator,
+	is_batch_moderator,
+	is_super,
+)
 from lms.lms.utils import (
 	format_timezone,
 	generate_slug,
@@ -27,8 +33,12 @@ from lms.lms.utils import (
 
 
 class LMSBatch(Document):
+	def before_insert(self):
+		self.add_creator_as_moderator()
+
 	def validate(self):
 		self._validate_mandatory()
+		self.validate_moderators()
 		self.validate_seats_left()
 		self.validate_batch_end_date()
 		self.validate_batch_time()
@@ -47,6 +57,50 @@ class LMSBatch(Document):
 	def autoname(self):
 		if not self.name and self.title:
 			self.name = generate_slug(self.title, "LMS Batch")
+
+	def add_creator_as_moderator(self):
+		"""Seed the moderators table with whoever is creating the batch.
+
+		``set_user_and_timestamp()`` runs before ``before_insert``, so ``self.owner``
+		is already the creator here and does not have to be guessed from the session.
+		"""
+		creator = self.owner or frappe.session.user
+		if creator in ("Guest", None):
+			return
+		if creator not in [row.moderator for row in self.moderators]:
+			self.append("moderators", {"moderator": creator})
+
+	def validate_moderators(self):
+		"""Every moderator on a batch has equal rights; the creator cannot be removed.
+
+		Enforced here rather than in the form because the child table is reachable
+		through ``frappe.client.set_value`` and a plain doc save — a UI-only guard is
+		not a guard. The rule is what gives the batch its invariant: **every batch
+		has at least one moderator, always**, so no batch can be orphaned into a
+		state where nobody can administer it.
+
+		A System Manager is exempt, and their escape hatch is
+		:func:`transfer_batch_ownership` — without it a creator who leaves the
+		organisation becomes an immovable, inactive moderator and the invariant
+		turns into a trap.
+		"""
+		seen = set()
+		for row in self.moderators:
+			if row.moderator in seen:
+				frappe.throw(
+					_("{0} is listed as a moderator more than once.").format(frappe.bold(row.moderator))
+				)
+			seen.add(row.moderator)
+
+		if self.is_new() or not self.owner or is_super():
+			return
+
+		if self.owner not in seen:
+			frappe.throw(
+				_("{0} created this batch and cannot be removed as a moderator.").format(
+					frappe.bold(self.owner)
+				)
+			)
 
 	def validate_batch_end_date(self):
 		if self.end_date < self.start_date:
@@ -248,9 +302,9 @@ def create_live_class(
 	auto_recording: str,
 	description: str = None,
 ):
-	roles = frappe.get_roles()
-	if not any(role in roles for role in ["Moderator", "Batch Evaluator"]):
-		frappe.throw(_("You do not have permission to create a live class."))
+	# Scoped to this batch, not to the role. Holding Moderator site-wide is no
+	# longer enough to schedule a class into somebody else's cohort.
+	assert_batch_moderator(batch_name)
 
 	payload = {
 		"topic": title,
@@ -309,7 +363,7 @@ def create_google_meet_live_class(
 	timezone: str,
 	description: str = None,
 ):
-	frappe.only_for(["Moderator", "Batch Evaluator"])
+	assert_batch_moderator(batch_name)
 
 	google_meet_settings = frappe.get_doc("LMS Google Meet Settings", google_meet_account)
 	if not google_meet_settings.enabled:
@@ -365,15 +419,9 @@ def authenticate(zoom_account):
 
 @frappe.whitelist()
 def get_batch_timetable(batch: str):
-	roles = frappe.get_roles()
-	is_batch_student = frappe.db.exists(
-		"LMS Batch Enrollment", {"batch": batch, "member": frappe.session.user}
-	)
-	is_admin = "Moderator" in roles or "Batch Evaluator" in roles
-	if not (is_batch_student or is_admin):
-		frappe.throw(
-			_("You do not have permission to access announcements for this batch."), frappe.PermissionError
-		)
+	# Being able to see a cohort advertised is not being in it: a published batch
+	# opens the listing, never the schedule.
+	assert_batch_member(batch)
 
 	timetable = frappe.get_all(
 		"LMS Batch Timetable",
@@ -503,30 +551,41 @@ def send_mail(batch, student):
 
 
 def has_permission(doc, ptype="read", user=None):
+	"""Read is broad, write is narrow.
+
+	A published batch is a public listing, so read stays open to whoever the
+	catalogue is open to — a moderator must not see less of it than a guest does.
+	Write is the scoped question, and only a moderator *of this batch* answers yes.
+	"""
 	user = user or frappe.session.user
 	if user == "Guest" and not guest_access_allowed():
 		return False
 
-	roles = frappe.get_roles(user)
-	if "Moderator" in roles or "Batch Evaluator" in roles:
+	if is_batch_moderator(doc.name, user):
 		return True
 
 	if ptype not in ("read", "select", "print"):
 		return False
 
-	is_enrolled = frappe.db.exists("LMS Batch Enrollment", {"batch": doc.name, "member": user})
-	if is_enrolled:
+	if frappe.db.exists("LMS Batch Enrollment", {"batch": doc.name, "member": user}):
 		return True
 
-	is_batch_published = frappe.db.get_value("LMS Batch", doc.name, "published")
-	if is_batch_published:
+	from lms.lms.batch_access import batch_evaluators, batch_instructors
+
+	if user in batch_instructors(doc.name) or user in batch_evaluators(doc.name):
 		return True
 
-	return False
+	return bool(frappe.db.get_value("LMS Batch", doc.name, "published"))
 
 
 def get_permission_query_conditions(user=None):
-	"""List-read counterpart of has_permission above: published, or enrolled."""
+	"""List-read counterpart of has_permission above.
+
+	The SQL mirror of ``lms.lms.batch_access.visible_batches`` plus the published
+	catalogue. Holding ``Moderator`` no longer returns everything: the role says
+	what someone *can* do, the attachment says *where*, and this is where the
+	second half stopped being ignored.
+	"""
 	user = user or frappe.session.user
 	if user == "Administrator":
 		return ""
@@ -534,14 +593,79 @@ def get_permission_query_conditions(user=None):
 	if user == "Guest" and not guest_access_allowed():
 		return "1 = 0"
 
-	roles = frappe.get_roles(user)
-	if "Moderator" in roles or "Batch Evaluator" in roles:
+	if is_super(user):
 		return ""
 
 	escaped = frappe.db.escape(user)
-	return f"""(`tabLMS Batch`.published = 1 or `tabLMS Batch`.name in (
-		select batch from `tabLMS Batch Enrollment` where member = {escaped}
-	))"""
+	return f"""(
+		`tabLMS Batch`.published = 1
+		or `tabLMS Batch`.owner = {escaped}
+		or `tabLMS Batch`.name in (
+			select batch from `tabLMS Batch Enrollment` where member = {escaped}
+		)
+		or `tabLMS Batch`.name in (
+			select parent from `tabBatch Moderator`
+			where parenttype = 'LMS Batch' and moderator = {escaped}
+		)
+		or `tabLMS Batch`.name in (
+			select parent from `tabCourse Instructor`
+			where parenttype = 'LMS Batch' and instructor = {escaped}
+		)
+		or `tabLMS Batch`.name in (
+			select bc.parent from `tabBatch Course` bc
+			where bc.parenttype = 'LMS Batch' and (
+				bc.course in (
+					select parent from `tabCourse Instructor`
+					where parenttype = 'LMS Course' and instructor = {escaped}
+				)
+				or bc.course in (
+					select name from `tabLMS Course` where evaluator in (
+						select name from `tabCourse Evaluator` where evaluator = {escaped}
+					)
+				)
+			)
+		)
+	)"""
+
+
+@frappe.whitelist()
+def transfer_batch_ownership(batch: str, user: str):
+	"""Reassign a batch's creator. System Manager only.
+
+	The escape hatch for :meth:`LMSBatch.validate_moderators`: the creator cannot
+	be removed by a peer, so a creator who leaves the organisation is otherwise an
+	immovable moderator who can no longer act. Changing ``owner`` is what actually
+	moves that, since ``batch_access.batch_moderators`` unions the owner in
+	regardless of what the child table says.
+	"""
+	frappe.only_for("System Manager")
+
+	if not frappe.db.exists("LMS Batch", batch):
+		frappe.throw(_("Batch {0} does not exist.").format(batch), frappe.DoesNotExistError)
+	if not frappe.db.exists("User", user):
+		frappe.throw(_("User {0} does not exist.").format(user), frappe.DoesNotExistError)
+
+	doc = frappe.get_doc("LMS Batch", batch)
+	previous = doc.owner
+	doc.db_set("owner", user)
+
+	if user not in [row.moderator for row in doc.moderators]:
+		doc.append("moderators", {"moderator": user})
+		doc.save(ignore_permissions=True)
+
+	frappe.get_doc(
+		{
+			"doctype": "Comment",
+			"comment_type": "Info",
+			"reference_doctype": "LMS Batch",
+			"reference_name": batch,
+			"content": _("Ownership transferred from {0} to {1} by {2}.").format(
+				previous, user, frappe.session.user
+			),
+		}
+	).insert(ignore_permissions=True)
+
+	return {"batch": batch, "owner": user, "previous_owner": previous}
 
 
 @frappe.whitelist()

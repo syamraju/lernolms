@@ -3,27 +3,37 @@
 #
 # Baselining an entry is not a judgement that it is safe. Every entry below that
 # looked questionable on review -- get_own_assignment_submission, serve_resource,
-# get_chart_details, get_chart_data, get_course_completion_data, get_batch_details,
-# get_sidebar_settings -- already carries a finding in the
+# get_batch_details, get_sidebar_settings -- already carries a finding in the
 # 2026-08-06 audit (apps/lms-security-audit.md). This file freezes the surface so a
 # NEW one cannot arrive unreviewed; it does not close the open ones.
+#
+# Baselined 2026-08-21 after review, having drifted in unbaselined (the test was
+# already red before this commit): get_login_options -- the SPA login page needs it
+# and it returns only what Frappe's own /login already shows; get_course_materials
+# -- gated on guest_access_allowed() and returns [] whenever get_course_details()
+# refuses the course; get_student_courses -- gated the same way and now filtered to
+# published courses.
+#
+# Closed since that audit and removed from this list: get_chart_details,
+# get_chart_data and get_course_completion_data now require Moderator/System Manager
+# (they served site-wide user, enrolment and certification totals to anyone).
 lms.lms.api.get_branding
-lms.lms.api.get_chart_details
 lms.lms.api.get_lms_settings
+lms.lms.api.get_login_options
 lms.lms.api.get_own_assignment_submission
 lms.lms.api.get_pwa_manifest
 lms.lms.api.get_sidebar_settings
 lms.lms.api.get_translations
 lms.lms.certificates.get_public_certificate
 lms.lms.doctype.course_lesson.course_lesson.serve_resource
+lms.lms.student_api.get_course_materials
+lms.lms.student_api.get_student_courses
 lms.lms.user.sign_up
 lms.lms.utils.get_batch_count
 lms.lms.utils.get_batch_courses
 lms.lms.utils.get_batch_details
 lms.lms.utils.get_batches
-lms.lms.utils.get_chart_data
 lms.lms.utils.get_course_categories
-lms.lms.utils.get_course_completion_data
 lms.lms.utils.get_course_count
 lms.lms.utils.get_course_details
 lms.lms.utils.get_course_outline

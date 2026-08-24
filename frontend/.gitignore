@@ -4,3 +4,44 @@ dist
 dist-ssr
 dev-dist
 *.local
+
+# vue-tsc/tsc output. `--noEmit` does not actually suppress it here (vue-tsc
+# 2.2.10 emitted 594 files through the flag on 2026-08-21), and the result is
+# not merely clutter: Vite resolves `.js` before `.ts` for an extensionless
+# import, which is nearly every import in this app, so a stale twin shadows its
+# own source. A build then takes the snapshot instead of the edit, silently —
+# no error, nothing in the log. The same twins also doubled the vitest suite,
+# 318 files instead of 159, and sent the source-scanning ratchets red on
+# compiler output at paths that look like real source.
+#
+# src is TypeScript apart from the hand-written files listed below. New code
+# belongs in .ts; if you add a genuine .js source, add it here too — `git add`
+# will refuse it until you do, which is the point.
+src/**/*.js
+src/**/*.js.map
+*.vue.js
+*.vue.d.ts
+!src/assets/images/persona-icons/index.js
+!src/components/Settings/settingsStructure.js
+!src/main.js
+!src/router.js
+!src/routes.js
+!src/socket.js
+!src/stores/notifications.js
+!src/stores/session.js
+!src/stores/settings.js
+!src/stores/sidebar.js
+!src/stores/user.js
+!src/translation.js
+!src/utils/assignment.js
+!src/utils/basePath.js
+!src/utils/dayjs.js
+!src/utils/dialogs.js
+!src/utils/format.js
+!src/utils/index.js
+!src/utils/markdownParser.js
+!src/utils/pdfWorker.js
+!src/utils/plyr.js
+!src/utils/quiz.js
+!src/utils/scrollContainer.js
+!src/utils/upload.js

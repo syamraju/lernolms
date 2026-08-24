@@ -83,4 +83,15 @@ usePageMeta(() => {
 .data-import-host :deep(.lg\:hidden.w-\[90\%\]) {
 	display: flex;
 }
+
+/* frappe-ui's DataImport puts its "Search imported files" box next to the
+   doctype select in a flex row, but gives the input no basis while the select
+   takes the remaining space. The input collapsed to roughly 20px: it still
+   focused and still accepted text, but its placeholder and whatever you typed
+   were both invisible, so the only way to search imports could not be used.
+   Fixed here rather than upstream because the component is vendored. */
+.data-import-host :deep(input[type='text']) {
+	min-width: 14rem;
+	flex: 1 1 14rem;
+}
 </style>

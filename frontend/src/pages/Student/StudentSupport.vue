@@ -47,6 +47,19 @@
 					</span>
 				</a>
 			</div>
+
+			<!-- Say so, rather than leaving a page that promises help and offers a
+			     documentation link. An operator reading this knows what to set. -->
+			<p
+				v-if="!canContact"
+				class="mt-5 text-[12px] text-[var(--learno-ink-muted)]"
+			>
+				{{
+					__(
+						'No support address has been set up for this site yet. Ask your instructor or administrator for help in the meantime.'
+					)
+				}}
+			</p>
 		</div>
 	</div>
 </template>
@@ -55,37 +68,68 @@
 import { computed } from 'vue'
 import { usePageMeta } from 'frappe-ui'
 import { sessionStore } from '@/stores/session'
+import { useSettings } from '@/stores/settings'
 import { safeUrl } from '@/utils/safeUrl'
 
 usePageMeta(() => ({ title: __('Support') }))
 
 const { brand } = sessionStore()
+const settingsStore = useSettings()
 
-const channels = computed(() => [
-	{
-		label: __('Email the team'),
-		description: __(
-			'Questions about a course, your enrolment, or a certificate.'
-		),
-		icon: 'lucide-mail',
-		href: `mailto:?subject=${encodeURIComponent(
-			__('Help with {0}').format(brand.name || 'Learno')
-		)}`,
-		external: false,
-	},
-	{
+// Where a learner's message actually goes. Both mail cards used to build
+// `mailto:?subject=...` with no address at all, because the site's contact
+// address was interpolated without ever being checked -- on a site that has not
+// set one (the default) the card opened a blank compose window addressed to
+// nobody. The admin sidebar already gates its own "Contact Us" entry on this
+// value; the student shell now applies the same rule.
+const contactUrl = computed(() => settingsStore.settings?.data?.contact_us_url)
+const contactEmail = computed(
+	() => settingsStore.settings?.data?.contact_us_email
+)
+const canContact = computed(() =>
+	Boolean(contactUrl.value || contactEmail.value)
+)
+
+function contactHref(subject: string) {
+	// A contact page, when the site has one, beats mail: it works for a learner
+	// with no mail client configured.
+	if (contactUrl.value) return contactUrl.value
+	return `mailto:${contactEmail.value}?subject=${encodeURIComponent(subject)}`
+}
+
+const channels = computed(() => {
+	const list = []
+
+	if (canContact.value) {
+		list.push({
+			label: __('Email the team'),
+			description: __(
+				'Questions about a course, your enrolment, or a certificate.'
+			),
+			icon: 'lucide-mail',
+			href: contactHref(__('Help with {0}').format(brand.name || 'Learno')),
+			external: Boolean(contactUrl.value),
+		})
+	}
+
+	list.push({
 		label: __('Documentation'),
 		description: __('How the platform works, end to end.'),
 		icon: 'lucide-book-open',
 		href: 'https://docs.frappe.io/learning',
 		external: true,
-	},
-	{
-		label: __('Report a problem'),
-		description: __('Something on a session page is broken or missing.'),
-		icon: 'lucide-triangle-alert',
-		href: `mailto:?subject=${encodeURIComponent(__('Issue report'))}`,
-		external: false,
-	},
-])
+	})
+
+	if (canContact.value) {
+		list.push({
+			label: __('Report a problem'),
+			description: __('Something on a session page is broken or missing.'),
+			icon: 'lucide-triangle-alert',
+			href: contactHref(__('Issue report')),
+			external: Boolean(contactUrl.value),
+		})
+	}
+
+	return list
+})
 </script>

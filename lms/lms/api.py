@@ -313,8 +313,17 @@ def get_own_assignment_submission(assignment: str):
 	)
 
 
-@frappe.whitelist(allow_guest=True)
+# Site-wide totals -- registered users, enrolments, courses, certifications. These
+# are the operator's business metrics, not learner-facing content, and the only
+# consumer is the admin Statistics page. Guest access published them to anyone who
+# could reach the host, and Course Creator / Batch Evaluator are authoring roles
+# handed out without an administrator's involvement, so neither should read them.
+STATISTICS_ROLES = ("Moderator", "System Manager")
+
+
+@frappe.whitelist()
 def get_chart_details():
+	frappe.only_for(STATISTICS_ROLES)
 	details = frappe._dict()
 	details.enrollments = frappe.db.count("LMS Enrollment")
 	details.courses = frappe.db.count(
@@ -325,7 +334,10 @@ def get_chart_details():
 		},
 	)
 	details.users = frappe.db.count("User", {"enabled": 1, "name": ["not in", ("Administrator", "Guest")]})
-	details.completions = frappe.db.count("LMS Enrollment", {"progress": ["like", "%100%"]})
+	# `["like", "%100%"]` matched the *string* form of a numeric column. Frappe stores
+	# Percent as decimal(21,9), so 31.1 is "31.100000000" -- which contains "100" and
+	# was counted as a completion. Compare numerically instead.
+	details.completions = frappe.db.count("LMS Enrollment", {"progress": [">=", 100]})
 	details.certifications = frappe.db.count("LMS Certificate", {"published": 1})
 	return details
 
@@ -848,6 +860,12 @@ def get_sidebar_settings():
 	]
 	for item in items:
 		sidebar_items[item] = lms_settings.get(item)
+
+	# The Statistics page reads site-wide totals, which STATISTICS_ROLES gates. Showing
+	# the nav item to everyone else only leads them to a permission error, so hide it
+	# rather than advertise a page they cannot open.
+	if sidebar_items.get("statistics") and not has_statistics_access():
+		sidebar_items.statistics = 0
 
 	if len(lms_settings.sidebar_items):
 		web_pages = frappe.get_all(
@@ -2945,7 +2963,9 @@ def clear_demo_data():
 	quiz_titles = ["Do you know Learno?", "Do you know Frappe Learning?"]
 	frappe.db.delete("LMS Quiz", {"title": ["in", quiz_titles]})
 
-	demo_courses = frappe.get_all("LMS Course", {"title": ["in", list(DEMO_COURSE_TITLES)]}, pluck="name")
+	demo_courses = frappe.get_all(
+		"LMS Course", {"title": ["in", list(DEMO_COURSE_TITLES)]}, pluck="name"
+	)
 
 	for demo_course in demo_courses:
 		delete_course(demo_course)

@@ -137,9 +137,16 @@
 						aria-hidden="true"
 					/>
 					<p class="text-[15px] font-semibold">
-						{{ __('Enroll to open this session') }}
+						{{ lockedTitle }}
+					</p>
+					<p
+						v-if="lockedDetail"
+						class="max-w-sm text-[13px] text-[var(--learno-ink-muted)]"
+					>
+						{{ lockedDetail }}
 					</p>
 					<router-link
+						v-if="!isDraftSession"
 						:to="{ name: 'StudentCourseDetail', params: { courseName } }"
 						class="learno-btn learno-btn-primary px-5 py-2.5 text-[13px]"
 					>
@@ -412,6 +419,28 @@ const isComplete = computed(() => Boolean(lesson.data?.progress))
 
 // Only a member records progress. A moderator previewing has no enrollment row,
 // so save_progress would no-op server-side while the button showed success.
+// A locked session has more than one cause, and they need different words. The
+// server now says which in `denial_reason`; before it did not, so an enrolled
+// learner looking at unpublished curriculum was told to enrol -- advice they had
+// already taken, next to a button that returned them to the page they came from.
+const isDraftSession = computed(
+	() => lesson.data?.denial_reason === 'not_published'
+)
+
+const lockedTitle = computed(() => {
+	if (isDraftSession.value) return __('This session is not published yet')
+	return __('Enroll to open this session')
+})
+
+const lockedDetail = computed(() => {
+	if (isDraftSession.value) {
+		return __(
+			'Your instructor is still working on it. It will appear here once they publish it.'
+		)
+	}
+	return ''
+})
+
 const canComplete = computed(() => Boolean(lesson.data?.membership))
 
 // save_progress refuses to record completion while the lesson's quiz or

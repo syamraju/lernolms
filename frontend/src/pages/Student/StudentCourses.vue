@@ -310,26 +310,33 @@ const programs = createListResource({
 	auto: true,
 })
 
-const scopeChips = computed(() => [
-	{
-		value: 'pending',
-		label: __('Pending'),
-		count: summary.data?.pending ?? 0,
-		color: 'var(--learno-stat-pending)',
-	},
-	{
-		value: 'enrolled',
-		label: __('Courses'),
-		count: summary.data?.enrolled ?? 0,
-		color: 'var(--learno-stat-total)',
-	},
-	{
-		value: 'completed',
-		label: __('Completed'),
-		count: summary.data?.completed ?? 0,
-		color: 'var(--learno-stat-done)',
-	},
-])
+// The three chips read as one sentence with the count in front, so the labels
+// have to be parallel and countable: "1 Pending / 1 Courses / 0 Completed" was
+// neither -- "Courses" does not pluralise with its number, and it is not the same
+// kind of word as the two states either side of it.
+const scopeChips = computed(() => {
+	const enrolled = summary.data?.enrolled ?? 0
+	return [
+		{
+			value: 'pending',
+			label: __('Not started'),
+			count: summary.data?.pending ?? 0,
+			color: 'var(--learno-stat-pending)',
+		},
+		{
+			value: 'enrolled',
+			label: enrolled === 1 ? __('Enrolled course') : __('Enrolled courses'),
+			count: enrolled,
+			color: 'var(--learno-stat-total)',
+		},
+		{
+			value: 'completed',
+			label: __('Completed'),
+			count: summary.data?.completed ?? 0,
+			color: 'var(--learno-stat-done)',
+		},
+	]
+})
 
 const contentTypes = [
 	{ value: 'courses' as const, label: __('Courses') },

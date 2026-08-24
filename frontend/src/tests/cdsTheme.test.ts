@@ -63,6 +63,40 @@ describe('CDS token layer', () => {
 		expect(expected.filter((v) => !dark.has(v))).toEqual([])
 	})
 
+	// The student shell (.learno) is a light design that renders frappe-ui
+	// components inside a lesson's authored content — the quiz and the
+	// assignment. Those read the tokens below and inherit them from <html>, so
+	// an author with the admin app in dark mode got dark component boxes in a
+	// white student page. Re-declaring the light values under `.learno` fixes
+	// every embedded component at once, and only holds while the block stays in
+	// step with what the dark block overrides.
+	it('re-pins every dark-mode token to light inside the student shell', () => {
+		const dark = declaredIn(tokensCss, '[data-theme="dark"]')
+		const learno = declaredIn(tokensCss, '.learno')
+
+		expect(dark.size).toBeGreaterThan(400)
+		expect([...dark].filter((v) => !learno.has(v))).toEqual([])
+	})
+
+	it('gives the student shell the light value, not the dark one', () => {
+		const valueIn = (selector: string, name: string): string => {
+			const start = tokensCss.indexOf(`${selector} {`)
+			const body = tokensCss.slice(start, tokensCss.indexOf('\n}', start))
+			return body.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1].trim() ?? ''
+		}
+		// --surface-base is the one that made the mismatch visible: a dark card
+		// sitting on the student page's white.
+		expect(valueIn('.learno', '--surface-base')).toBe(
+			valueIn(':root', '--surface-base'),
+		)
+		expect(valueIn('.learno', '--surface-base')).not.toBe(
+			valueIn('[data-theme="dark"]', '--surface-base'),
+		)
+		expect(valueIn('.learno', '--ink-gray-9')).toBe(
+			valueIn(':root', '--ink-gray-9'),
+		)
+	})
+
 	it('anchors the signature surfaces on Cloudscape values', () => {
 		// background/layout/main, text/body/default, border/layout, and the
 		// 20px pill button radius — the four that set the product's character.

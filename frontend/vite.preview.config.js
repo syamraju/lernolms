@@ -11,11 +11,26 @@ import base from './vite.config.js'
 
 const COMMON_SITE_CONFIG = /sites\/common_site_config\.json$/
 
-// `post`, so its config hook runs after frappe-ui's and wins the merge.
+// The port is whatever the harness assigns through PORT, falling back to 8090
+// when it is run by hand. It must not be hard-coded: several chats run this
+// config at once, and a fixed port means the second one to start collides with
+// the first and fails.
+//
+// `post`, so its config hook runs after frappe-ui's and wins the merge —
+// frappe-ui pins the dev server to 8080 from its own `config` hook, and a
+// plugin whose hook runs last is the only thing that overrides it.
 const forcePort = {
 	name: 'preview-force-port',
 	enforce: 'post',
-	config: () => ({ server: { port: 8090, strictPort: true } }),
+	config: () => ({
+		server: {
+			port: Number(process.env.PORT) || 8090,
+			// Still strict: with a port the harness picked for us, silently
+			// drifting to another one would leave it proxying to a server it
+			// cannot find.
+			strictPort: true,
+		},
+	}),
 }
 
 const previewShims = {

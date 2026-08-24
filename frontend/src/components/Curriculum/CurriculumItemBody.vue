@@ -399,10 +399,17 @@ function formatMb(bytes: number): string {
 function validateVideo(file: File): string | null {
 	const limit = Number(maxUploadBytes.data) || 0
 	if (limit && file.size > limit) {
-		return __('This video is {0}, over the {1} upload limit.').format(
+		const reason = __('This video is {0}, over the {1} upload limit.').format(
 			formatMb(file.size),
 			formatMb(limit)
 		)
+		// Toasted, not just returned. FileUploader keeps a rejection in its own
+		// `error` slot prop and emits nothing (FileUploader.vue, onFileAdd), and
+		// this button's slot renders only `uploading`/`progress` — so a returned
+		// string alone is invisible, and an oversized file reads as a click that
+		// did nothing at all.
+		toast.error(reason)
+		return reason
 	}
 	return null
 }

@@ -283,7 +283,7 @@ import Link from '@/components/Controls/Link.vue'
 import ResponsiveListView from '@/components/ResponsiveListView.vue'
 import Draggable from 'vuedraggable'
 import ProgramProgressSummary from '@/components/Programs/ProgramProgressSummary.vue'
-import { submitResource } from '@/utils/resource'
+import { resourceErrorMessage, submitResource } from '@/utils/resource'
 
 const showFormDialog = ref(false)
 const currentForm = ref<'course' | 'member'>('course')
@@ -378,7 +378,7 @@ const programDoc = createDocumentResource({
 	name: isNew.value ? undefined : programId.value,
 	auto: !isNew.value,
 	onError(err: any) {
-		toast.warning(__(err.messages?.[0] || err))
+		toast.error(resourceErrorMessage(err))
 	},
 })
 
@@ -488,7 +488,7 @@ const createNewProgram = () => {
 				afterSave()
 			},
 			onError(err: any) {
-				toast.warning(__(err.messages?.[0] || err))
+				toast.error(resourceErrorMessage(err))
 			},
 		}
 	)
@@ -512,7 +512,7 @@ const updateProgram = () => {
 				afterSave()
 			},
 			onError(err: any) {
-				toast.warning(__(err.messages?.[0] || err))
+				toast.error(resourceErrorMessage(err))
 			},
 		}
 	)
@@ -599,7 +599,7 @@ const updateOrder = async (e: any) => {
 				},
 				{
 					onError(err: any) {
-						toast.warning(__(err.messages?.[0] || err))
+						toast.error(resourceErrorMessage(err))
 					},
 				}
 			)
@@ -650,7 +650,7 @@ const deleteProgram = () => {
 							close()
 						},
 						onError(err: any) {
-							toast.warning(__(err.messages?.[0] || err))
+							toast.error(resourceErrorMessage(err))
 							closeDialog()
 						},
 					})

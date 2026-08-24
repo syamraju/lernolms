@@ -37,12 +37,25 @@ export const useSettings = defineStore('settings', () => {
 		auto: false,
 	})
 
+	// Same shape as loadSidebarSettings, and for the same reason: AppSidebar's
+	// userResource watcher can fire more than once per page load, and a bare
+	// `programs.reload()` refetched every time -- two identical POSTs of a query
+	// that runs on every page in the app. Callers that genuinely need fresh data
+	// pass force.
+	function loadPrograms(force = false) {
+		if (force) return programs.reload()
+		if (programs.data) return Promise.resolve(programs.data)
+		if (programs.loading) return programs.promise
+		return programs.reload()
+	}
+
 	return {
 		activeTab,
 		isSettingsOpen,
 		isSettingsMounted,
 		isCommandPaletteOpen,
 		programs,
+		loadPrograms,
 		settings,
 		sidebarSettings,
 		loadSidebarSettings,

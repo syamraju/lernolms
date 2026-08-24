@@ -93,6 +93,38 @@ def resolve_lesson_access(lesson: str, *, user: str | None = None) -> tuple[bool
 		frappe.session.user = original_user
 
 
+def lesson_denial_reason(lesson: str, *, user: str | None = None) -> str:
+	"""Why `user` cannot open `lesson`: "not_published", "not_enrolled" or "unknown".
+
+	`resolve_lesson_access` answers yes/no, which is all a gate needs. The learner-facing
+	session page needs the reason too: it was rendering "Enroll to open this session" for
+	every denial, including to learners who were already enrolled and whose real problem
+	was that the author had not published the item yet. Telling someone to do the thing
+	they have already done, with a "Go to course" button that returns them to the page
+	they came from, is a closed loop.
+
+	Order matters and mirrors the gate: draft curriculum is checked before membership
+	there, so it is the reason here too.
+	"""
+	lesson_row = frappe.db.get_value(
+		"Course Lesson", lesson, ["course", "is_published", "chapter"], as_dict=True
+	)
+	if not lesson_row:
+		return "unknown"
+
+	original_user = frappe.session.user
+	user = user or original_user
+	try:
+		frappe.session.user = user
+		if not curriculum_item_is_live(lesson_row):
+			return "not_published"
+		if not get_membership(lesson_row.course, user):
+			return "not_enrolled"
+		return "unknown"
+	finally:
+		frappe.session.user = original_user
+
+
 def can_access_lesson(lesson: str, *, instructor_only: bool = False, user: str | None = None) -> bool:
 	"""Single source of truth for who may read a lesson's resources.
 

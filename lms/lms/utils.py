@@ -46,6 +46,19 @@ LMS_ROLES = ["Moderator", "Course Creator", "Batch Evaluator", "LMS Student"]
 PRIVILEGED_ROLES = {"Moderator", "Course Creator", "Batch Evaluator", "System Manager"}
 
 
+def may_see_unpublished() -> bool:
+	"""Whether this caller may ask for courses that have not been released.
+
+	Lives here rather than beside either caller because both `get_courses` and
+	`lms.lms.student_api` need it, and a second copy is how the two answers drift
+	apart -- which for a publish gate means one of them silently becomes wrong.
+	"""
+	if frappe.session.user == "Guest":
+		return False
+
+	return bool(set(frappe.get_roles()) & PRIVILEGED_ROLES)
+
+
 def get_lms_path():
 	path = frappe.conf.get("lms_path") or "lms"
 	return path.strip("/")
@@ -638,7 +651,7 @@ def get_lesson_count(course: str) -> int:
 	return frappe.db.count("Lesson Reference", {"parent": ("in", chapter_references)})
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist()
 @rate_limit(limit=500, seconds=60 * 60)
 def get_chart_data(
 	chart_name: str,
@@ -646,6 +659,13 @@ def get_chart_data(
 	from_date: str = None,
 	to_date: str = None,
 ):
+	# Feeds the same admin Statistics page as lms.lms.api.get_chart_details and carries
+	# the same site-wide numbers, so it takes the same gate. It also get_doc()s a
+	# caller-named Dashboard Chart, which is not a document a guest should reach.
+	from lms.lms.api import STATISTICS_ROLES
+
+	frappe.only_for(STATISTICS_ROLES)
+
 	from_date, to_date = get_chart_date_range(from_date, to_date)
 	chart = frappe.get_doc("Dashboard Chart", chart_name)
 	doctype = chart.document_type
@@ -718,11 +738,17 @@ def get_chart_details(
 		)
 
 
-@frappe.whitelist(allow_guest=True)
+@frappe.whitelist()
 @rate_limit(limit=500, seconds=60 * 60)
 def get_course_completion_data():
+	# Site-wide enrolment totals -- same gate as the rest of the Statistics page.
+	from lms.lms.api import STATISTICS_ROLES
+
+	frappe.only_for(STATISTICS_ROLES)
+
 	all_membership = frappe.db.count("LMS Enrollment")
-	completed = frappe.db.count("LMS Enrollment", {"progress": ["like", "%100%"]})
+	# See get_chart_details: a LIKE against a decimal(21,9) column counts 31.1 as 100%.
+	completed = frappe.db.count("LMS Enrollment", {"progress": [">=", 100]})
 
 	return [
 		{"label": "Completed", "value": completed},
@@ -915,6 +941,38 @@ def resolve_page_length(limit_page_length=None) -> int:
 	return min(max(page_length, 1), MAX_PAGE_LENGTH)
 
 
+def scope_to_published(filters: dict) -> dict:
+	"""Keep unreleased courses out of the catalogue for everyone but staff.
+
+	`get_courses` is `allow_guest=True` and applied whatever publish state the
+	caller asked for -- including none, which returned everything. An anonymous
+	request to the bare endpoint listed every unpublished draft on the site by
+	title and slug:
+
+	    GET /api/method/lms.lms.utils.get_courses
+	      -> 23 courses, published flags [0, 1]
+
+	No parameter, no session. The admin list is what wanted the filter honoured,
+	and it is staff-only, so the answer is to honour it only for staff rather
+	than to take it away.
+
+	`enrolled` and `created` are exempt for the same reason they are in the
+	student shell: they already restrict to rows the caller has a relationship
+	with, and forcing a publish state on top would hide a learner's own
+	in-progress course the moment its author unpublished it.
+	"""
+	filters = dict(filters)
+
+	if filters.get("enrolled") or filters.get("created"):
+		return filters
+
+	if "published" in filters and may_see_unpublished():
+		return filters
+
+	filters["published"] = 1
+	return filters
+
+
 @frappe.whitelist(allow_guest=True)  # nosemgrep: frappe-semgrep-rules.rules.security.guest-whitelisted-method
 @rate_limit(limit=500, seconds=60 * 60)
 def get_courses(filters: dict = None, start: int = 0, limit_page_length: int | str = None) -> list:
@@ -925,6 +983,8 @@ def get_courses(filters: dict = None, start: int = 0, limit_page_length: int | s
 
 	if not filters:
 		filters = {}
+
+	filters = scope_to_published(filters)
 
 	filters, or_filters, show_featured = update_course_filters(filters)
 	fields = get_course_fields()
@@ -1674,7 +1734,7 @@ def get_lesson(course: str, chapter: int, lesson: int) -> dict:
 
 	# Local import: permissions imports from utils at module load, so importing it
 	# at the top of utils would create a cycle.
-	from lms.lms.permissions import resolve_lesson_access
+	from lms.lms.permissions import lesson_denial_reason, resolve_lesson_access
 
 	# Resolve instructor status (governs instructor-only field visibility) and overall
 	# access in one pass, so the instructor check isn't computed twice.
@@ -1682,6 +1742,10 @@ def get_lesson(course: str, chapter: int, lesson: int) -> dict:
 	if not can_access:
 		return {
 			"no_preview": 1,
+			# Why, not just whether. `no_preview` alone made the client say "Enroll to
+			# open this session" to learners who were already enrolled and were simply
+			# looking at unpublished curriculum.
+			"denial_reason": lesson_denial_reason(lesson_name),
 			"title": lesson_details.title,
 			"course_title": course_info.title,
 			"disable_self_learning": course_info.disable_self_learning,
@@ -1958,7 +2022,15 @@ def get_quiz_with_questions(quiz: str) -> dict:
 
 @frappe.whitelist(allow_guest=True)
 @rate_limit(limit=500, seconds=60 * 60)
-def get_batch_courses(batch: str) -> list:
+def get_batch_courses(batch: str = None) -> list:
+	# `batch` is effectively required, but a caller that has just been refused the
+	# batch itself has nothing to pass. Frappe turns a missing positional argument
+	# into an unhandled TypeError and a 500, which is the wrong answer to "which
+	# courses are in no batch?" -- and it filled the error log with 500s every time
+	# a Moderator opened a batch they could not read. Answer empty instead.
+	if not batch or not isinstance(batch, str):
+		return []
+
 	if not guest_access_allowed():
 		return []
 
@@ -2368,13 +2440,18 @@ def get_discussion_topics(doctype: str, docname: str, single_thread: bool = Fals
 
 	reply_counts = {}
 	if topics:
+		# `{"COUNT": "*"}` rather than the string `"count(name) as count"`: frappe
+		# now rejects SQL functions written as SELECT strings and raises rather
+		# than running them. The old form only ran when a thread list was
+		# non-empty, so it failed the moment any discussion actually existed.
 		for row in frappe.get_all(
 			"Discussion Reply",
 			filters={"topic": ["in", [topic.name for topic in topics]]},
-			fields=["topic", "count(name) as count"],
+			fields=["topic", {"COUNT": "*"}],
 			group_by="topic",
 		):
-			reply_counts[row.topic] = row.count
+			# The dict form names the column after the SQL it generated.
+			reply_counts[row.topic] = row.get("COUNT(*)") or 0
 
 	for topic in topics:
 		topic.user = frappe.db.get_value("User", topic.owner, ["full_name", "user_image"], as_dict=True)

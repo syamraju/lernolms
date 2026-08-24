@@ -148,10 +148,16 @@
 							{{ error }}
 						</p>
 
+						<!-- Named explicitly rather than relying on the label being
+						     computed from the child <span>: while `busy` the span sits
+						     next to a spinner, and an assistive-tech user on the
+						     product's primary auth control should never be read an
+						     unlabelled button. -->
 						<button
 							type="submit"
 							class="learno-btn learno-btn-primary w-full py-3 text-[14px]"
 							:disabled="busy"
+							:aria-label="step === 'email' ? __('Continue') : __('Sign in')"
 						>
 							<LoadingIndicator v-if="busy" class="size-4" />
 							<span>

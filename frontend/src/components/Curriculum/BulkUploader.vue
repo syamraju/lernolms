@@ -202,6 +202,7 @@ import {
 	FileUploadHandler,
 	FormControl,
 	call,
+	createResource,
 	toast,
 } from 'frappe-ui'
 import BooleanSwitch from '@/components/Controls/BooleanSwitch.vue'
@@ -210,6 +211,16 @@ import { safeUrl } from '@/utils/safeUrl'
 import type { CurriculumSection } from '@/types'
 
 const VIDEO_EXTENSIONS = ['mp4', 'mov', 'webm', 'mkv', 'avi']
+
+// The site's own ceiling, from the endpoint `before_request` reads it from, so
+// this cannot drift from what is enforced. It matters most here: Frappe caps
+// the request body itself, so an oversized POST comes back as a bare HTML 413
+// with nothing to unwrap — the queue would show a failed row and no reason.
+const maxUploadBytes = createResource({
+	url: 'frappe.core.api.file.get_max_file_size',
+	cache: 'max-file-size',
+	auto: true,
+})
 const NEW_SECTION = '__new__'
 
 type Status = 'queued' | 'uploading' | 'creating' | 'done' | 'failed'
@@ -293,6 +304,16 @@ watch(
 	{ immediate: true }
 )
 
+/** Why this file cannot be uploaded, or '' when it can be. */
+function oversizeReason(file: File): string {
+	const limit = Number(maxUploadBytes.data) || 0
+	if (!limit || file.size <= limit) return ''
+	return __('{0}, over the {1} upload limit.').format(
+		formatSize(file.size),
+		formatSize(limit)
+	)
+}
+
 function extensionOf(name: string): string {
 	return (name.split('.').pop() ?? '').toLowerCase()
 }
@@ -310,13 +331,14 @@ function addFiles(files: File[]) {
 			rejected.value.push(file.name)
 			continue
 		}
+		const tooLarge = oversizeReason(file)
 		accepted.push({
 			id: `f${seq++}`,
 			file,
 			title: titleFromFilename(file.name),
-			status: 'queued',
+			status: tooLarge ? 'failed' : 'queued',
 			progress: 0,
-			error: '',
+			error: tooLarge,
 		})
 	}
 	queue.value = [...queue.value, ...accepted]
@@ -394,6 +416,8 @@ async function resolveChapter(): Promise<string | null> {
 }
 
 async function uploadOne(entry: Entry, chapter: string) {
+	const tooLarge = oversizeReason(entry.file)
+	if (tooLarge) throw new Error(tooLarge)
 	entry.status = 'uploading'
 	entry.progress = 0
 	entry.error = ''

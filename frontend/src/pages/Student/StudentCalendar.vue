@@ -105,6 +105,20 @@
 					<button type="button" class="learno-pill" @click="goToday">
 						{{ __('Today') }}
 					</button>
+
+					<!-- Whose clock these times are on. A 1:1 booking is a coordination
+					     feature between two people who need not share a timezone, and the
+					     instructor authors their availability in their own; every time in
+					     this grid, in the slot picker and in the booking summary used to
+					     render bare, so neither side could tell whose 10:00 AM was meant
+					     nor spot an off-by-N-hours conversion. Stated once here rather
+					     than repeated on every chip. -->
+					<span
+						class="ms-auto text-[12px] text-[var(--learno-ink-muted)]"
+						:title="timezoneName"
+					>
+						{{ __('Times shown in {0}').format(timezoneLabel) }}
+					</span>
 					<button
 						type="button"
 						class="learno-pill"
@@ -209,7 +223,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, getCurrentInstance, inject, ref, watch } from 'vue'
 import { call, createResource, toast, usePageMeta } from 'frappe-ui'
 import { safeUrl } from '@/utils/safeUrl'
 import MiniMonth from '@/pages/Student/components/MiniMonth.vue'
@@ -218,6 +232,11 @@ import BookAppointmentModal from '@/components/Learno/Calendar/BookAppointmentMo
 import AvailabilityModal from '@/components/Learno/Calendar/AvailabilityModal.vue'
 
 const dayjs = inject<any>('$dayjs')
+
+const app = getCurrentInstance()!
+const { $dialog } = app.appContext.config.globalProperties as {
+	$dialog: (options: Record<string, any>) => void
+}
 const userResource = inject<any>('$user')
 
 usePageMeta(() => ({ title: __('Calendar') }))
@@ -270,7 +289,40 @@ function cancelLabel(event: any) {
 		: __('Delete')
 }
 
-async function cancel(event: any) {
+// Both of these destroy something irreversibly, and the control that fires them is
+// a bare text link sitting ~27px under the event title -- one row from the thing a
+// learner would naturally click. Cancelling is the worse of the two: it releases a
+// slot on an instructor's calendar, so a mis-click reaches someone else's day.
+// The curriculum builder already confirms its deletes with the cascade spelled out;
+// this is the same dialog.
+function cancel(event: any) {
+	const isAppointment = event.kind === 'appointment'
+	$dialog({
+		title: isAppointment ? __('Cancel appointment') : __('Delete event'),
+		message: isAppointment
+			? __(
+					'This releases your slot with {0} and tells them it is free again. This cannot be undone.'
+				).format(event.title || __('your instructor'))
+			: event.participants?.length && event.repeat_enabled
+				? __(
+						'"{0}" repeats, and there is no way to skip a single occurrence -- deleting removes the whole series for everyone invited. This cannot be undone.'
+					).format(event.title)
+				: __('Delete "{0}"? This cannot be undone.').format(event.title),
+		actions: [
+			{
+				label: isAppointment ? __('Cancel appointment') : __('Delete'),
+				theme: 'red',
+				variant: 'solid',
+				onClick(close: () => void) {
+					void performCancel(event)
+					close()
+				},
+			},
+		],
+	})
+}
+
+async function performCancel(event: any) {
 	const method =
 		event.kind === 'appointment'
 			? 'lms.lms.calendar_api.cancel_appointment'
@@ -373,6 +425,22 @@ function formatTime(event: any) {
 function shift(weeks: number) {
 	cursor.value = cursor.value.add(weeks, 'week')
 }
+
+// The viewer's own zone, resolved once. `Intl` is what dayjs would consult
+// anyway, and the short name ("GMT+5:30", "IST") is what a reader recognises.
+const timezoneName = Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+
+const timezoneLabel = computed(() => {
+	try {
+		const parts = new Intl.DateTimeFormat(undefined, {
+			timeZoneName: 'short',
+		}).formatToParts(new Date())
+		const zone = parts.find((part) => part.type === 'timeZoneName')?.value
+		return zone || timezoneName
+	} catch (e) {
+		return timezoneName
+	}
+})
 
 function goToday() {
 	cursor.value = dayjs()

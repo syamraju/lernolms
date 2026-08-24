@@ -211,6 +211,12 @@
 					{{ formatDay(chosen.date) }} · {{ formatTime(chosen.startTime) }}–{{
 						formatTime(chosen.endTime)
 					}}
+					<!-- The last screen before this becomes a commitment on someone
+					     else's calendar, so it is the one place the zone must not be
+					     left implicit. -->
+					<span class="text-[var(--learno-ink-muted)]">
+						{{ timezoneLabel }}
+					</span>
 				</p>
 			</div>
 
@@ -298,6 +304,19 @@ const chosen = ref({
 	date: '',
 	startTime: '',
 	endTime: '',
+})
+
+// Shown next to the chosen slot: see StudentCalendar for why a bare time is not
+// enough on a two-person booking.
+const timezoneLabel = computed(() => {
+	try {
+		const parts = new Intl.DateTimeFormat(undefined, {
+			timeZoneName: 'short',
+		}).formatToParts(new Date())
+		return parts.find((part) => part.type === 'timeZoneName')?.value || ''
+	} catch (e) {
+		return ''
+	}
 })
 
 const stepIndex = computed(() => ORDER.indexOf(step.value))

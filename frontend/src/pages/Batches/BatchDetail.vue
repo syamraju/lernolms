@@ -137,7 +137,15 @@ const batch = createResource({
 	}),
 	auto: true,
 	onSuccess: (data) => {
-		if (!data) {
+		// `get_batch_details` answers "no" with an empty object, not null -- it returns
+		// `{}` both when guest access is off and when the batch is unpublished and the
+		// caller neither administers it nor belongs to it. `{}` is truthy, so `!data`
+		// never fired: the page dropped its skeleton, rendered against a batch with no
+		// fields, and the first child to read a list off it threw
+		// "Cannot read properties of undefined (reading 'length')" -- a blank screen
+		// where a Moderator or Course Creator should have been told they lack access.
+		if (!data || !Object.keys(data).length) {
+			toast.error(__('You do not have access to this batch'))
 			router.push({ name: 'Batches' })
 		}
 	},

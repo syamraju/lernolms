@@ -5,8 +5,9 @@
 				<FileUploader
 					:fileTypes="['image/png', 'image/jpeg']"
 					:uploadArgs="{ private: false }"
-					:validateFile="validateBackground"
+					:validateFile="validateArtwork"
 					@success="setBackground"
+					@failure="onUploadFailed"
 				>
 					<template v-slot="{ uploading, progress, openFileSelector }">
 						<Button
@@ -32,7 +33,9 @@
 				<FileUploader
 					:fileTypes="['image/png', 'image/jpeg']"
 					:uploadArgs="{ private: false }"
+					:validateFile="validateArtwork"
 					@success="addImage"
+					@failure="onUploadFailed"
 				>
 					<template v-slot="{ uploading, openFileSelector }">
 						<Button
@@ -241,6 +244,7 @@ import { computed } from 'vue'
 import { Badge, Button, FileUploader, FormControl, toast } from 'frappe-ui'
 import CertificateCanvas from '@/components/Certificates/CertificateCanvas.vue'
 import { missingRequirements, newElement } from '@/utils/certificate'
+import { errorMessage } from '@/utils/courseCreation'
 import type {
 	CertificateElement,
 	CertificateTemplate,
@@ -311,13 +315,30 @@ function isDateVariable(element: CertificateElement) {
 	)
 }
 
-function validateBackground(file: File) {
+function validateArtwork(file: File) {
 	if (file.size > MAX_BACKGROUND_BYTES) {
-		return __('Please use a background under {0} MB.').format(
+		const reason = __('Please use an image under {0} MB.').format(
 			MAX_BACKGROUND_BYTES / 1024 / 1024
 		)
+		// Toasted as well as returned. A rejection only sets FileUploader's own
+		// `error` slot prop — it emits nothing — and the slot below renders just
+		// `uploading` and `progress`, so returning the string on its own left an
+		// oversized upload looking like a button that does nothing.
+		toast.error(reason)
+		return reason
 	}
 	return null
+}
+
+/**
+ * Why an upload the server refused did not land.
+ *
+ * Without this the FileUploader emits `failure` into nothing: the button stops
+ * spinning and the canvas stays empty, which is indistinguishable from a click
+ * that never registered.
+ */
+function onUploadFailed(uploadError: unknown) {
+	toast.error(errorMessage(uploadError, __('That image could not be uploaded.')))
 }
 
 /**

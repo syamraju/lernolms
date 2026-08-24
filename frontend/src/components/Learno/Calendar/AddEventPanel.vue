@@ -58,9 +58,26 @@
 						ref="titleInput"
 						v-model.trim="form.title"
 						type="text"
-						class="w-full rounded-[var(--learno-r-sm)] border border-[var(--learno-line)] px-4 py-3 text-[14px]"
+						class="w-full rounded-[var(--learno-r-sm)] border px-4 py-3 text-[14px]"
+						:class="
+							titleError ? 'border-[#ea2b2b]' : 'border-[var(--learno-line)]'
+						"
+						:aria-invalid="titleError ? 'true' : undefined"
+						aria-describedby="add-event-title-error"
 						:placeholder="__('Enter Event title')"
 					/>
+					<!-- Under the field it is about. This message used to render at the
+					     very bottom of the panel, past Date, Course, Repeat, Participants,
+					     Meet link and Description -- roughly 620px from the empty box it
+					     was describing, with the box itself unmarked. -->
+					<p
+						v-if="titleError"
+						id="add-event-title-error"
+						class="mt-1.5 text-[12px] text-[#ea2b2b]"
+						role="alert"
+					>
+						{{ error }}
+					</p>
 
 					<p class="mb-2 mt-6 text-[12px] text-[var(--learno-ink-muted)]">
 						{{ __('Date and Time') }}
@@ -255,7 +272,11 @@
 						/>
 					</div>
 
-					<p v-if="error" class="mt-4 text-[12px] text-[#ea2b2b]" role="alert">
+					<p
+						v-if="error && !titleError"
+						class="mt-4 text-[12px] text-[#ea2b2b]"
+						role="alert"
+					>
 						{{ error }}
 					</p>
 				</div>
@@ -331,6 +352,10 @@ const showInvite = ref(false)
 const showMeet = ref(false)
 const busy = ref(false)
 const error = ref('')
+// Tracked separately from `error` so the message can render against the title
+// field rather than at the far end of the panel, and so the field itself can be
+// marked invalid.
+const titleError = ref(false)
 
 const today = new Date().toISOString().slice(0, 10)
 
@@ -363,6 +388,7 @@ watch(
 		if (!isOpen) return
 		form.value = blank()
 		error.value = ''
+		titleError.value = false
 		await nextTick()
 		titleInput.value?.focus()
 	},
@@ -410,9 +436,12 @@ function close() {
 
 async function submit() {
 	error.value = ''
+	titleError.value = false
 
 	if (!form.value.title) {
 		error.value = __('Give the event a title.')
+		titleError.value = true
+		titleInput.value?.focus()
 		return
 	}
 	if (!form.value.date) {

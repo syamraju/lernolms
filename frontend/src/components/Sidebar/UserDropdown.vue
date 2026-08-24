@@ -94,12 +94,25 @@ const props = defineProps({
 	},
 })
 
+// `frappe.apps.get_apps` is not guest-whitelisted, so firing it automatically
+// meant the login page -- where there is no session and this dropdown is not even
+// rendered -- logged an unhandled PermissionError on every visit. Noise that
+// would mask a real boot failure. Fetch it only once there is a user to fetch it
+// for.
 const apps = createResource({
 	url: 'frappe.apps.get_apps',
 	cache: 'apps',
-	auto: true,
+	auto: false,
 	transform: (data) => [deskApp(), ...siblingApps(data)],
 })
+
+watch(
+	() => userResource.data?.name,
+	(name) => {
+		if (name && !apps.data && !apps.loading) apps.reload()
+	},
+	{ immediate: true }
+)
 
 function deskApp() {
 	return {
