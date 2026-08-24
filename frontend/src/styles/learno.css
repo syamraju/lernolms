@@ -60,6 +60,28 @@
 		sans-serif;
 	color: var(--learno-ink);
 	background-color: var(--learno-app);
+
+	/* The frappe-ui colour tokens are pinned to their light values for this
+	   subtree in styles/cds-tokens.css, so an author browsing the admin app in
+	   dark mode does not get dark component boxes inside the student page.
+	   `color-scheme` has to be repeated here: it is a real property, not a
+	   custom one, so the generated token block cannot carry it, and index.css
+	   sets it to `dark` on <html>, from where it would otherwise inherit and
+	   darken scrollbars and native form controls. */
+	color-scheme: light;
+}
+
+/* Overlay roots carry `.learno` only to pick up the tokens above -- they are
+   full-viewport scrims teleported to <body>, so the app ground painted by the
+   rule above would sit *over* the page they are meant to float on. The scrim's
+   own `bg-black/40` then darkened that opaque ground instead of the app, which
+   is what turned the calendar's Add Events sheet and Book Appointment dialog
+   into a flat grey screen with nothing behind them.
+
+   Two classes so this always wins over the single-class rule, whatever order
+   the two files end up in. */
+.learno.learno-overlay {
+	background-color: transparent;
 }
 
 /* The student shell paints its own ground, so the document behind it must not

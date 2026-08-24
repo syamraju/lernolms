@@ -309,7 +309,11 @@ const props = withDefaults(
 // `reloading` flag and the footer count as well (Programs.vue:175-187). A bare
 // resource reload from here would skip both and bring back the flash of empty
 // state, so signal the parent instead of reaching into its resource.
-const emit = defineEmits<{ saved: [] }>()
+// The payload carries the saved program's published state: the list lands on
+// its Published tab, so a program saved unpublished would be filtered out of the
+// very list the user is returned to. Delete emits it bare — there is no program
+// left to follow.
+const emit = defineEmits<{ saved: [program?: { published: boolean }] }>()
 
 const { close, saveAndReplace } = useFormRoute({ name: 'Programs' })
 
@@ -336,7 +340,15 @@ const canManageProgram = computed(() => {
 const program = ref<Program>({
 	name: '',
 	title: '',
-	published: false,
+	// Created live, not as a draft. The list lands on its Published tab, so a
+	// draft-by-default program left the creator to go find it under Unpublished
+	// and publish it as a second step — the box is ticked and can be unticked
+	// for the rarer case of staging one before it goes out.
+	//
+	// Keyed off isNew so this only ever seeds the CREATE path: edit mode renders
+	// from these defaults until its fetch lands, and a `true` here would show an
+	// existing draft as Published for that window.
+	published: isNew.value,
 	enforce_course_order: false,
 	program_courses: [],
 	program_members: [],
@@ -459,7 +471,7 @@ const saveProgram = () => {
 // Saving navigates onward by REPLACING, so the entry this form was opened on is
 // consumed and Back reaches the list rather than a stale form.
 const afterSave = () => {
-	emit('saved')
+	emit('saved', { published: Boolean(program.value.published) })
 	saveAndReplace({ name: 'Programs' })
 }
 

@@ -6,10 +6,20 @@
 	it beside the calendar, and because the three sub-dialogs it opens (Repeat,
 	Invitation, Meet link) stack on top of it — a centred dialog opening another
 	centred dialog reads as the first one having been replaced.
+
+	The wording is the design's, not house style: "Add Events" (plural),
+	"Send Invitations" on the button whether or not anyone has been invited,
+	and "Write the meet description" in the box. QA-023 read those as three
+	mistakes and renamed them; the call went the other way — the Figma frame
+	wins. src/tests/learnoOverlay.test.ts pins them so the rename cannot land
+	quietly a second time.
 -->
 <template>
 	<Teleport to="body">
-		<div v-if="open" class="learno fixed inset-0 z-50 flex justify-end">
+		<div
+			v-if="open"
+			class="learno learno-overlay fixed inset-0 z-50 flex justify-end"
+		>
 			<div
 				class="absolute inset-0 bg-black/40"
 				@click="close"
