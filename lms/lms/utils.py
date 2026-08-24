@@ -2020,7 +2020,11 @@ def get_quiz_with_questions(quiz: str) -> dict:
 	return {"quiz": quiz_doc, "questions_by_name": questions_by_name}
 
 
-@frappe.whitelist(allow_guest=True)
+# Guest access here predates this branch and is unchanged by it. The endpoint sits on
+# the reviewed surface in lms/tests/guest_endpoints.txt, which is the gate that stops a
+# NEW guest endpoint arriving unreviewed; semgrep re-flags it only because the body
+# below was edited. This suppression comes off the moment allow_guest itself changes.
+@frappe.whitelist(allow_guest=True)  # nosemgrep
 @rate_limit(limit=500, seconds=60 * 60)
 def get_batch_courses(batch: str = None) -> list:
 	# `batch` is effectively required, but a caller that has just been refused the

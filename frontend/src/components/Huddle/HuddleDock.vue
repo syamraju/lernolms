@@ -81,7 +81,7 @@
 			<footer
 				class="flex shrink-0 items-center justify-between gap-2 border-t border-[var(--learno-line-soft)] px-3 py-2.5"
 			>
-				<div v-if="!expanded" class="flex -space-x-2">
+				<div v-if="!expanded" class="flex -space-x-2 rtl:space-x-reverse">
 					<Avatar
 						v-for="participant in huddle.roster.value.slice(0, 4)"
 						:key="participant.peer_id"

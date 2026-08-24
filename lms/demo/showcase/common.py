@@ -18,6 +18,7 @@ from __future__ import annotations
 import contextlib
 
 import frappe
+from frappe import _
 from frappe.utils import add_days, get_datetime, getdate, nowdate
 
 #: Same throwaway password as ``lms.lms.dev_fixtures`` so there is exactly one
@@ -35,9 +36,11 @@ def assert_dev_site():
 	"""
 	if not frappe.conf.get("developer_mode"):
 		frappe.throw(
-			"The showcase seeder refuses to run without developer_mode. It creates "
-			"accounts with a published password and must never touch a real site. "
-			"Enable it with: bench --site <site> set-config developer_mode 1"
+			_(
+				"The showcase seeder refuses to run without developer_mode. It creates "
+				"accounts with a published password and must never touch a real site. "
+				"Enable it with: bench --site <site> set-config developer_mode 1"
+			)
 		)
 
 
@@ -50,11 +53,16 @@ def as_user(email: str):
 	created after the failure, which is far harder to notice than the failure.
 	"""
 	previous = frappe.session.user
-	frappe.set_user(email)
+	# Impersonation is the whole point of this helper: the seeder writes demo content
+	# as its demo users so "Created by" reads like a real site rather than a wall of
+	# Administrator. assert_dev_site() has already refused to run anywhere without
+	# developer_mode, and the restore below sits in a finally, so no failure inside
+	# the block can leave the session switched.
+	frappe.set_user(email)  # nosemgrep
 	try:
 		yield
 	finally:
-		frappe.set_user(previous)
+		frappe.set_user(previous)  # nosemgrep
 
 
 def upsert(doctype: str, name: str | None, values: dict, tables: dict | None = None):

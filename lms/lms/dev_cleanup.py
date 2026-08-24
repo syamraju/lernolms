@@ -36,6 +36,7 @@ Nothing here commits. The command does that once at the end, which also keeps
 """
 
 import frappe
+from frappe import _
 
 from lms.lms.dev_fixtures import DEV_USERS
 
@@ -86,9 +87,11 @@ STAFF_TABLES = (("Course Instructor", "instructor"), ("Batch Moderator", "modera
 def _assert_developer_mode():
 	if not frappe.conf.get("developer_mode"):
 		frappe.throw(
-			"lms.lms.dev_cleanup refuses to run without developer_mode. "
-			"It deletes user accounts in bulk and is only ever meant for a dev site. "
-			"Enable it with: bench --site <site> set-config developer_mode 1"
+			_(
+				"lms.lms.dev_cleanup refuses to run without developer_mode. "
+				"It deletes user accounts in bulk and is only ever meant for a dev site. "
+				"Enable it with: bench --site <site> set-config developer_mode 1"
+			)
 		)
 
 
@@ -145,7 +148,12 @@ def find_orphaned_parents(users: list[str]) -> list[tuple[str, str]]:
 
 def _maybe_commit(commit: bool) -> None:
 	if commit:
-		frappe.db.commit()
+		# Deliberate, and not a request handler: this is a bench command that deletes
+		# users in batches, and each batch has to survive the next one failing. A purge
+		# that rolled everything back on the last error would leave the site in exactly
+		# the state it was called to fix. Only the --yes path reaches here; dry_run
+		# never calls it with commit=True.
+		frappe.db.commit()  # nosemgrep
 
 
 def _undo(save_point: str) -> None:
